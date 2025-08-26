@@ -1,0 +1,28 @@
+# main.py
+import os, asyncio, aiohttp
+from flask import Flask, jsonify, request
+from bs4 import BeautifulSoup
+
+app = Flask(__name__)
+
+@app.route('/scrape', methods=['POST'])
+async def scrape_papers():
+    urls = request.json.get('urls', [])
+    async with aiohttp.ClientSession() as session:
+        tasks = [extract_text(session, url) for url in urls]
+        results = await asyncio.gather(*tasks)
+    return jsonify({'papers': results})
+
+async def extract_text(session, url):
+    try:
+        async with session.get(url) as response:
+            html = await response.text()
+            soup = BeautifulSoup(html, 'html.parser')
+            for tag in soup(['script', 'style', 'nav', 'footer']):
+                tag.decompose()
+            return {'url': url, 'title': soup.find('title').get_text(), 'content': soup.get_text(strip=True)[:50000]}
+    except Exception as e:
+        return {'url': url, 'error': str(e)}
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 8080)))
